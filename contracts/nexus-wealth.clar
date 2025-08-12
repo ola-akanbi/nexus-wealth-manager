@@ -77,3 +77,67 @@
 (define-read-only (get-portfolio (portfolio-id uint))
   (map-get? Portfolios portfolio-id)
 )
+
+;; Fetch specific asset allocation within a portfolio
+(define-read-only (get-portfolio-asset
+    (portfolio-id uint)
+    (token-id uint)
+  )
+  (map-get? PortfolioAssets {
+    portfolio-id: portfolio-id,
+    token-id: token-id,
+  })
+)
+
+;; Get all portfolios owned by a specific user
+(define-read-only (get-user-portfolios (user principal))
+  (default-to (list) (map-get? UserPortfolios user))
+)
+
+;; Calculate rebalancing requirements and timing
+(define-read-only (calculate-rebalance-amounts (portfolio-id uint))
+  (let (
+      (portfolio (unwrap! (get-portfolio portfolio-id) ERR-INVALID-PORTFOLIO))
+      (total-value (get total-value portfolio))
+    )
+    (ok {
+      portfolio-id: portfolio-id,
+      total-value: total-value,
+      needs-rebalance: (> (- stacks-block-height (get last-rebalanced portfolio)) u144),
+    })
+  )
+)
+
+;; PRIVATE UTILITY FUNCTIONS
+
+;; Validate token ID bounds within portfolio constraints
+(define-private (validate-token-id
+    (portfolio-id uint)
+    (token-id uint)
+  )
+  (let ((portfolio (unwrap! (get-portfolio portfolio-id) false)))
+    (and
+      (< token-id MAX-TOKENS-PER-PORTFOLIO)
+      (< token-id (get token-count portfolio))
+      true
+    )
+  )
+)
+
+;; Ensure percentage values are within valid range
+(define-private (validate-percentage (percentage uint))
+  (and (>= percentage u0) (<= percentage BASIS-POINTS))
+)
+
+;; Validate complete portfolio allocation percentages
+(define-private (validate-portfolio-percentages (percentages (list 10 uint)))
+  (fold check-percentage-sum percentages true)
+)
+
+;; Helper function for percentage validation fold operation
+(define-private (check-percentage-sum
+    (current-percentage uint)
+    (valid bool)
+  )
+  (and valid (validate-percentage current-percentage))
+)
